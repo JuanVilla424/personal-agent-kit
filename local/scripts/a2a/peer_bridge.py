@@ -177,6 +177,7 @@ def deliver(peer: str, req: dict) -> dict:
         "USER",
         registry=REGISTRY,
         extra={"peer": peer, "peer_cid": peer_cid},
+        exact=True,  # the id the watcher gate checked, never a prefix match
     )
 
 

@@ -573,11 +573,14 @@ def _send_claude(
     registry: Path = REGISTRY,
     bus: Path | None = None,
     extra: dict | None = None,
+    exact: bool = False,
 ) -> dict:
     """Directed message to a Claude Code session through the bus — no agents feature of the
     harness: the session's own hook (a2a_inbox.py) delivers it at the next prompt or after
     its next tool. Fire-and-forget like the OpenCode path: the answer stays in that session.
-    `extra` adds fields to the registry record (peer_bridge.py: the peer and its cid)."""
+    `extra` adds fields to the registry record (peer_bridge.py: the peer and its cid).
+    `exact` resolves the session by its full id only, never by prefix (the peer bridge gated
+    exactly that id)."""
     cid = f"a2a-{uuid.uuid4().hex[:8]}"
     trust_tag = "[USER INPUT]" if trust.upper().startswith("USER") else "[INTERNAL]"
     if len(message.encode("utf-8")) > A2A_MSG_MAX:
@@ -592,7 +595,8 @@ def _send_claude(
             (
                 s
                 for s in known
-                if session in (s["id"], s["id"].split("-")[0]) or s["id"].startswith(session)
+                if (s["id"] == session)
+                or (not exact and (session == s["id"].split("-")[0] or s["id"].startswith(session)))
             ),
             None,
         )

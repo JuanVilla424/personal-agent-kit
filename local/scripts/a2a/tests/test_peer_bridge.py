@@ -81,6 +81,23 @@ def test_deliver_refuses_a_session_without_a_fresh_watcher(box):
     assert not a2a.BUS.exists()
 
 
+def test_deliver_queues_to_the_exact_watched_id_never_a_prefix_match(box):
+    watched = "abcdefgh-1234"
+    unattended = "abcdefgh-12345678"  # newer, and its id starts with the watched one
+    _cursor(box, watched, age_s=60)
+    _cursor(box, unattended)
+    _heartbeat(box, watched)
+    out, _ = pb.serve("cloud-agent", "deliver", json.dumps({"session": watched, "text": "hola"}))
+    assert out["ok"] is True and out["session"] == watched
+    assert _rows(a2a.BUS)[-1]["to"] == f"claude:{watched}"
+    a2a.BUS.unlink()
+    gone = {"session": "abcdefgh-9999", "text": "hola"}
+    _heartbeat(box, "abcdefgh-9999")  # a heartbeat without a session cursor
+    out, code = pb.serve("cloud-agent", "deliver", json.dumps(gone))
+    assert code == 1 and out["ok"] is False
+    assert not a2a.BUS.exists()
+
+
 def test_deliver_scans_the_whole_message_and_blocks_injection(box):
     _cursor(box, SID)
     _heartbeat(box, SID)

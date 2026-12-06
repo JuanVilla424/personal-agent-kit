@@ -45,6 +45,13 @@ repos:
 
   - repo: local
     hooks:
+      - id: check-references
+        name: check-references
+        entry: python3 bin/check_references.py --quiet
+        always_run: true
+        pass_filenames: false
+        language: system
+
       - id: yaml-format
         name: yaml-format
         entry: python scripts/format_yaml/main.py

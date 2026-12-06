@@ -31,6 +31,10 @@ the session.
 - **Anti-recursion**: the judge runs `claude -p` with `PAK_HOOK_RUNNING=1`; both
   hooks exit immediately if they see that variable (keeps the judge from triggering
   itself).
+- **OpenCode runs the same hooks**: `.opencode/plugins/brain-emit.js` hands `brain-emit.py` the
+  PreToolUse/UserPromptSubmit payload Claude Code would send, `judge-against-agents.js` runs
+  `post-write-judge.sh` after a write or an edit, and `token-check-reminder.js` prints the same
+  reminder as `token-check-reminder.sh`. One implementation, two engines.
 - **In the worker's container** (`pak task`), `bin/pak_worker.py` registers only the
   four `PreToolUse` guards of `install-hooks.py`, at their paths under the read-only
   `/pak`, and points the guard's log into the task's folder.

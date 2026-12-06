@@ -84,8 +84,10 @@ pre-commit run --all-files
 ```
 
 > ⚠️ **Never** skip the `pre-commit install` step.
-> The hooks include: `black`, `pylint`, `yaml-format`, `yml-format`,
+> The hooks include: `black`, `pylint`, `check-references`, `yaml-format`, `yml-format`,
 > `bump-year`, `generate-changelog`, `validate-commit`, `commit-msg-version-check`.
+> `check-references` (`bin/check_references.py`) blocks the commit while a guide names a repo
+> file that does not exist.
 
 ### 🧰 `scripts/`
 

@@ -108,7 +108,8 @@ and `build-config.sh` lists the plugins in `~/.config/opencode/opencode.json`.
 1. The engine asks to write a file.
 2. `pre-write-guard` blocks hardcoded secrets, credential files and broken syntax.
 3. The file is written.
-4. `post-write-judge` reviews it against `AGENTS.md` and reports findings. It never blocks.
+4. `post-write-judge` reviews it against `AGENTS.md` and reports findings. It never blocks. In
+   OpenCode, `judge-against-agents.js` runs that same hook after a write or an edit.
 
 ### 🧠 A Memory
 

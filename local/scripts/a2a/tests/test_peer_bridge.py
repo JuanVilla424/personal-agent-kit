@@ -309,6 +309,25 @@ def test_serve_main_reads_the_op_from_the_ssh_command_and_prints_one_json_line(
     assert "unknown operation" in capsys.readouterr().out
 
 
+def test_without_a_forced_command_the_op_comes_from_the_argument(box, monkeypatch, capsys):
+    """A peer that logs in with an ordinary key runs the full command itself: no
+    SSH_ORIGINAL_COMMAND, so the operation travels as --op (still one of the four)."""
+    monkeypatch.delenv("SSH_ORIGINAL_COMMAND", raising=False)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert a2a.main(["bridge-serve", "--peer", "cloud-agent", "--op", "pull"]) == 0
+    assert json.loads(capsys.readouterr().out)["events"] == []
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert a2a.main(["bridge-serve", "--peer", "cloud-agent", "--op", "id"]) == 2
+    assert "unknown operation" in capsys.readouterr().out
+
+
+def test_a_forced_command_wins_over_the_argument(box, monkeypatch, capsys):
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "pull")
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert a2a.main(["bridge-serve", "--peer", "cloud-agent", "--op", "sessions"]) == 0
+    assert "events" in json.loads(capsys.readouterr().out)
+
+
 def test_cli_bridge_serve_is_wired(box, monkeypatch, capsys):
     monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "pull")
     monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))

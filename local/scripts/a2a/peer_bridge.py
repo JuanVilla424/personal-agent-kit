@@ -310,8 +310,11 @@ def serve(peer: str, op: str, raw: str) -> tuple[dict, int]:
     return out, 0 if out.get("ok") else 1
 
 
-def serve_main(peer: str) -> int:
+def serve_main(peer: str, op: str = "") -> int:
+    """The operation: SSH_ORIGINAL_COMMAND under a forced command (it always wins), else the
+    --op argument of a peer that logs in with an ordinary key and runs this command itself.
+    Either way it must be one of OPS."""
     raw = sys.stdin.read(STDIN_MAX + 1)
-    out, code = serve(peer, os.getenv("SSH_ORIGINAL_COMMAND", ""), raw)
+    out, code = serve(peer, os.getenv("SSH_ORIGINAL_COMMAND") or op, raw)
     print(json.dumps(out, ensure_ascii=False, default=str))
     return code

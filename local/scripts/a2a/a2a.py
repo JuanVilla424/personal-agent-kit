@@ -795,6 +795,7 @@ def main(argv: list[str] | None = None) -> int:
         "bridge-serve", help="the door for a peer machine: run ONLY as an ssh forced command"
     )
     bs.add_argument("--peer", required=True)
+    bs.add_argument("--op", default="", help="the operation, when no forced command sets it")
     wa = sub.add_parser("watch", help="wake an idle Claude session on A2A (arm it with Monitor)")
     wa.add_argument("session_id")
     wa.add_argument("--interval", type=float, default=1.0)
@@ -842,7 +843,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "bridge-serve":
         import peer_bridge  # pylint: disable=import-outside-toplevel
 
-        return peer_bridge.serve_main(args.peer)
+        return peer_bridge.serve_main(args.peer, args.op)
     if args.cmd == "watch":
         import a2a_watch  # pylint: disable=import-outside-toplevel
 

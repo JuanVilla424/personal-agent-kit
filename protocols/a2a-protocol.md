@@ -63,6 +63,10 @@ restrict,command="<kit>/.venv/bin/python3 <kit>/local/scripts/a2a/a2a.py bridge-
 ```
 
 - `restrict` = no shell, no forwarding, no PTY. A stolen key can only use the four operations.
+- Without a dedicated key, a peer can log in with an ordinary key and run the command itself:
+  `… a2a.py bridge-serve --peer <name> --op <operation>`. The bridge applies the same checks.
+  Under a forced command `SSH_ORIGINAL_COMMAND` always wins over `--op`. In this mode the name
+  is the one the peer declares, and the key keeps the shell it already had.
 - The peer's **name comes from that line**, never from the request: a key speaks as one peer.
 - The peer sends the operation as its ssh command (sshd puts it in `SSH_ORIGINAL_COMMAND`) and
   the request as JSON on stdin (≤ 16 KiB). Nothing from the request reaches a shell.

@@ -16,6 +16,9 @@ message pass through the auto-guard BEFORE anything runs — a block is recorded
 Usage: a2a.py delegate <persona> "<task>" --context "…" [--trust INTERNAL|USER] [--hop N]
        a2a.py send opencode "<message>" [--session <id|slug>] [--trust …]
        a2a.py send claude "<message>" [--session <id>] [--trust …]
+       a2a.py send peer "<message>" --peer <name> [--session <id over there>] [--trust …]
+       a2a.py bridge-serve --peer <name>   (ssh forced command only: peer_bridge.py)
+       a2a.py watch <session_id>           (armed with Monitor: a2a_watch.py)
        a2a.py sessions [--engine opencode|claude] · show <cid> [--raw] · list · cancel <cid>
        a2a.py reap [--stale-h 48]
 """
@@ -40,7 +43,7 @@ CURSORS_DIR = REPO_ROOT / "temp"  # one a2a-workspace-<sid>.json cursor per Clau
 OPENCODE_SERVER = os.getenv("OPENCODE_SERVER_URL", "")
 OPENCODE_BIN = os.getenv("OPENCODE_BIN") or "opencode"
 OPENCODE_ENV_FILE = Path.home() / ".config" / "opencode" / "env"
-SEND_TARGETS = ("opencode", "claude")
+SEND_TARGETS = ("opencode", "claude", "peer")
 LIVE_WINDOW_S = 24 * 3600  # a session updated within this window counts as live
 SESSION_PAGES = 2
 A2A_MSG_MAX = 8192  # a directed message is never silently cut: the sender splits it
@@ -569,10 +572,12 @@ def _send_claude(
     trust: str,
     registry: Path = REGISTRY,
     bus: Path | None = None,
+    extra: dict | None = None,
 ) -> dict:
     """Directed message to a Claude Code session through the bus — no agents feature of the
-    harness: the session's own hook (a2a_inbox.py) delivers it at the next prompt.
-    Fire-and-forget like the OpenCode path: the answer stays in that session."""
+    harness: the session's own hook (a2a_inbox.py) delivers it at the next prompt or after
+    its next tool. Fire-and-forget like the OpenCode path: the answer stays in that session.
+    `extra` adds fields to the registry record (peer_bridge.py: the peer and its cid)."""
     cid = f"a2a-{uuid.uuid4().hex[:8]}"
     trust_tag = "[USER INPUT]" if trust.upper().startswith("USER") else "[INTERNAL]"
     if len(message.encode("utf-8")) > A2A_MSG_MAX:
@@ -630,6 +635,8 @@ def _send_claude(
     }
     if warning:
         rec["warning"] = warning
+    if extra:
+        rec.update(extra)
     # The bus is shared state every session reads — the same gate as delegate
     sys.path.insert(0, str(REPO_ROOT / "bin"))
     from auto_guard import guard
@@ -679,6 +686,7 @@ def send(
     registry: Path = REGISTRY,
     bus: Path | None = None,
     _http=None,
+    peer: str = "",
 ) -> dict:
     """A message to a live session. It arrives wrapped as an AGENT's message with an
     advisory: the receiver applies its own plan mode and guards. No answer is waited for —
@@ -687,13 +695,19 @@ def send(
         return {
             "ok": False,
             "error": f"unknown target: {target} — `send` reaches 'opencode' (the live session, "
-            "via server) and 'claude' (a Claude session with hooks, via bus). For a persona: "
-            "`delegate`.",
+            "via server), 'claude' (a Claude session with hooks, via bus) and 'peer' (another "
+            "machine, via its pull: peer_bridge.py). For a persona: `delegate`.",
         }
     if not message.strip():
         return {"ok": False, "error": "empty message"}
     if not emitter:
         emitter = default_emitter()
+    if target == "peer":
+        if not peer:
+            return {"ok": False, "error": "send peer needs --peer <name>"}
+        import peer_bridge  # pylint: disable=import-outside-toplevel
+
+        return peer_bridge.send_peer(peer, message, session=session, emitter=emitter, trust=trust)
     if target == "claude":
         return _send_claude(message, session, emitter, trust, registry=registry, bus=bus)
     http = _http or _http_json
@@ -772,6 +786,14 @@ def main(argv: list[str] | None = None) -> int:
     se.add_argument("--session", default="")
     se.add_argument("--trust", default="INTERNAL")
     se.add_argument("--emitter", default="")
+    se.add_argument("--peer", default="", help="the peer machine, for `send peer`")
+    bs = sub.add_parser(
+        "bridge-serve", help="the door for a peer machine: run ONLY as an ssh forced command"
+    )
+    bs.add_argument("--peer", required=True)
+    wa = sub.add_parser("watch", help="wake an idle Claude session on A2A (arm it with Monitor)")
+    wa.add_argument("session_id")
+    wa.add_argument("--interval", type=float, default=1.0)
     sess = sub.add_parser("sessions")
     sess.add_argument("--engine", choices=("opencode", "claude"), default="opencode")
     sh = sub.add_parser("show")
@@ -809,9 +831,18 @@ def main(argv: list[str] | None = None) -> int:
             emitter=args.emitter,
             trust=args.trust,
             registry=REGISTRY,
+            peer=args.peer,
         )
         print(json.dumps(rec, ensure_ascii=False, default=str))
         return 0 if rec.get("ok") else 1
+    if args.cmd == "bridge-serve":
+        import peer_bridge  # pylint: disable=import-outside-toplevel
+
+        return peer_bridge.serve_main(args.peer)
+    if args.cmd == "watch":
+        import a2a_watch  # pylint: disable=import-outside-toplevel
+
+        return a2a_watch.main([args.session_id, "--interval", str(args.interval)])
     if args.cmd == "sessions":
         if args.engine == "claude":
             from datetime import datetime

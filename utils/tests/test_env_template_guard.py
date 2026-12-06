@@ -71,6 +71,8 @@ ALLOWLIST = {
     "AUTO_GUARD_APPROVALS",
     # The XDG base directory, set by the desktop session, not by this kit.
     "XDG_CONFIG_HOME",
+    # Set by sshd for a forced command (peer_bridge.py reads the peer's operation from it).
+    "SSH_ORIGINAL_COMMAND",
 }
 
 GETENV_RE = re.compile(

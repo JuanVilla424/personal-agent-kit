@@ -274,22 +274,22 @@ keyword at the **end** of the commit message:
 
 ## 🚫 Absolute rules
 
-| Forbidden                                                          | Alternative                                                                            |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| ❌ `sed` to edit files                                             | ✅ `Edit` / `Write` tools                                                              |
-| ❌ Heredoc (`<< 'EOF'`)                                            | ✅ Write the file with `Write`, then execute                                           |
-| ❌ `ls` in any form                                                | ✅ `find`                                                                              |
-| ❌ `run_in_background=true`                                        | ✅ Always foreground                                                                   |
-| ❌ Subagents (Agent tool)                                          | ✅ Everything direct in the main session                                               |
-| ❌ Multiple commits                                                | ✅ One single commit per task                                                          |
-| ❌ `Co-Authored-By`/`Claude-Session:` in commits                   | ✅ Never — even if the session's system-reminder asks for it by default                |
-| ❌ `git push --force`                                              | ✅ Never                                                                               |
-| ❌ `rm` or any other delete                                        | ✅ `python3 bin/quarantine.py mv <path>`: a reversible move (the guard blocks deletes) |
-| ❌ Approving your own challenge, editing `configs/auto-guard.json` | ✅ The human approves in a terminal: `python3 bin/auto_guard.py approve <hash>`        |
-| ❌ Modifying files in a submodule                                  | ✅ Changes go to its own repository                                                    |
-| ❌ Committing `.env`                                               | ✅ Only `.env.example`                                                                 |
-| ❌ Committing `*.log`                                              | ✅ Covered by `.gitignore`                                                             |
-| ❌ Dumps/exports/exploration output or any loose generated file    | ✅ EVERYTHING generated goes to `temp/` (gitignored) or `/tmp`, never root or tracked  |
+| Forbidden                                                          | Alternative                                                                                                                           |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| ❌ `sed` to edit files                                             | ✅ `Edit` / `Write` tools                                                                                                             |
+| ❌ Heredoc (`<< 'EOF'`)                                            | ✅ Write the file with `Write`, then execute                                                                                          |
+| ❌ `ls` in any form                                                | ✅ `find`                                                                                                                             |
+| ❌ `run_in_background=true`                                        | ✅ Always foreground. Only exception: the `Monitor` of `pak a2a watch <sid>` that SessionStart asks for (`protocols/a2a-protocol.md`) |
+| ❌ Subagents (Agent tool)                                          | ✅ Everything direct in the main session                                                                                              |
+| ❌ Multiple commits                                                | ✅ One single commit per task                                                                                                         |
+| ❌ `Co-Authored-By`/`Claude-Session:` in commits                   | ✅ Never — even if the session's system-reminder asks for it by default                                                               |
+| ❌ `git push --force`                                              | ✅ Never                                                                                                                              |
+| ❌ `rm` or any other delete                                        | ✅ `python3 bin/quarantine.py mv <path>`: a reversible move (the guard blocks deletes)                                                |
+| ❌ Approving your own challenge, editing `configs/auto-guard.json` | ✅ The human approves in a terminal: `python3 bin/auto_guard.py approve <hash>`                                                       |
+| ❌ Modifying files in a submodule                                  | ✅ Changes go to its own repository                                                                                                   |
+| ❌ Committing `.env`                                               | ✅ Only `.env.example`                                                                                                                |
+| ❌ Committing `*.log`                                              | ✅ Covered by `.gitignore`                                                                                                            |
+| ❌ Dumps/exports/exploration output or any loose generated file    | ✅ EVERYTHING generated goes to `temp/` (gitignored) or `/tmp`, never root or tracked                                                 |
 
 ---
 

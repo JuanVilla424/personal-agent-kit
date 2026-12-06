@@ -124,3 +124,42 @@ def _stdin(payload):
     import io
 
     return io.StringIO(json.dumps(payload))
+
+
+LONG_SID = "2ba2c3d2-84a8-443e-838d-1a454768dae7"
+
+
+def test_session_start_tells_the_session_how_to_arm_its_watcher(wiring, monkeypatch, capsys):
+    monkeypatch.delenv("PAK_A2A_WATCH", raising=False)
+    monkeypatch.setattr(
+        sys, "stdin", _stdin({"session_id": LONG_SID, "hook_event_name": "SessionStart"})
+    )
+    inbox.main()
+    out = capsys.readouterr().out
+    assert LONG_SID in out and "a2a.py watch" in out and "Monitor" in out
+
+
+def test_session_start_stays_quiet_when_the_watcher_is_switched_off(wiring, monkeypatch, capsys):
+    monkeypatch.setenv("PAK_A2A_WATCH", "0")
+    monkeypatch.setattr(
+        sys, "stdin", _stdin({"session_id": LONG_SID, "hook_event_name": "SessionStart"})
+    )
+    inbox.main()
+    assert capsys.readouterr().out == ""
+    assert inbox.cursor_path(LONG_SID, wiring["cursors"]).exists()
+
+
+def test_post_tool_use_delivers_as_additional_context_exactly_once(wiring, monkeypatch, capsys):
+    _queue(wiring["bus"], LONG_SID, "a2a-m9", "2026-12-06T15:00:00.000Z", "from the vps")
+    payload = {"session_id": LONG_SID, "hook_event_name": "PostToolUse"}
+    monkeypatch.setattr(sys, "stdin", _stdin(payload))
+    inbox.main()
+    out = json.loads(capsys.readouterr().out)
+    hso = out["hookSpecificOutput"]
+    assert hso["hookEventName"] == "PostToolUse"
+    assert (
+        "from the vps" in hso["additionalContext"] and "<<<A2A-a2a-m9" in hso["additionalContext"]
+    )
+    monkeypatch.setattr(sys, "stdin", _stdin(payload))
+    inbox.main()
+    assert capsys.readouterr().out == ""  # nothing pending → nothing printed

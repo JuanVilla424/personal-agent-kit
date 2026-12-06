@@ -10,7 +10,8 @@ Registers:
   - PreCompact      (manual|auto)   -> pre-compact-reminder.sh
   - UserPromptSubmit (any)          -> token-check-reminder.sh
   - SessionStart    (any)           -> session-start.sh (temp/ cleanup + orientation.txt injection)
-  - Stop            (any)           -> tts_hook.py (speaks the response out loud — docs/stories/tts-hook-persona.md)
+  - SessionStart, UserPromptSubmit, PostToolUse (any) -> a2a_inbox.py (the A2A drain)
+  - Stop           (any)           -> tts_hook.py (speaks the response out loud — docs/stories/tts-hook-persona.md)
   - Notification    (any)           -> tts_hook.py (speaks permission requests out loud)
   - PreToolUse, UserPromptSubmit, PreCompact, SessionStart, SessionEnd (any) -> brain-emit.py
     (one pulse on the brain page for each; it only observes)
@@ -44,6 +45,7 @@ MANAGED = [
     ("UserPromptSubmit", "", str(HOOKS_DIR / "token-check-reminder.sh"), 5000),
     ("SessionStart", "", str(HOOKS_DIR / "a2a_inbox.py"), 5000),
     ("UserPromptSubmit", "", str(HOOKS_DIR / "a2a_inbox.py"), 5000),
+    ("PostToolUse", "", str(HOOKS_DIR / "a2a_inbox.py"), 5000),
     ("SessionStart", "", str(REPO_ROOT / ".claude" / "hooks" / "session-start.sh"), 10000),
     ("Stop", "", str(REPO_ROOT / ".claude" / "hooks" / "tts_hook.py"), 5000),
     ("Notification", "", str(REPO_ROOT / ".claude" / "hooks" / "tts_hook.py"), 5000),

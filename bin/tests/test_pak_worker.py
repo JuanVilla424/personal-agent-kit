@@ -82,6 +82,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("PAK_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.setenv("FAKE_DOCKER_LOG", str(tmp_path / "docker.jsonl"))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-key")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # never the real Claude Code login
     for key in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "PAK_WORKER_EGRESS"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(w, "ENV_ALLOWLIST", w.ENV_ALLOWLIST + ("FAKE_MODE",))
@@ -383,3 +384,18 @@ def test_doctor_reports_the_worker(env, monkeypatch):
     )
     monkeypatch.setattr(pak_cli.shutil, "which", lambda name: None)
     assert pak_cli.check_worker()[0] == "off"
+
+
+def test_a_login_on_this_machine_reaches_the_container_read_only(tmp_path):
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    login = home / ".claude" / ".credentials.json"
+    login.write_text("{}", encoding="utf-8")
+    env = {"HOME": str(home)}
+    assert w.host_login(env) == login
+    assert w.host_login({**env, "ANTHROPIC_API_KEY": "k"}) is None  # an explicit key wins
+    assert w.host_login({}) is None and w.host_login({"HOME": str(tmp_path)}) is None
+    box = w.Container("pak-task-x", tmp_path / "chome", tmp_path / "sockets")
+    argv = w.container_command("run-x", tmp_path, box, ["-p", "hi"], env)
+    target = f"type=bind,source={login},target={w.HOME}/.claude/.credentials.json,readonly"
+    assert target in argv

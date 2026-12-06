@@ -15,9 +15,12 @@ const PLUGINS = readdirSync(join(import.meta.dir, ".."))
 
 const EXPECTED = {
   "auto-guard": { tool: ["execute.before"] },
+  "brain-emit": { tool: ["execute.before"], session: ["prompt"] },
+  "judge-against-agents": { tool: ["execute.after"] },
   "pre-write-guard": { tool: ["execute.before"] },
   "rm-guard": { tool: ["execute.before"] },
   "session-lifecycle": { subscriptions: 1 },
+  "token-check-reminder": { session: ["prompt"] },
   "url-guard": { tool: ["execute.before"] },
 }
 
@@ -34,7 +37,7 @@ afterAll(() => rmSync(sandbox, { recursive: true, force: true }))
 
 // A fake V2 PluginContext: records hook registrations and replays a fixed event stream.
 function fakeContext({ events = [], messages = [] } = {}) {
-  const registered = { tool: {}, subscriptions: 0 }
+  const registered = { tool: {}, session: {}, subscriptions: 0 }
   const ctx = {
     location: { directory: sandbox },
     tool: {
@@ -43,7 +46,13 @@ function fakeContext({ events = [], messages = [] } = {}) {
         return { dispose: async () => {} }
       },
     },
-    session: { context: async () => messages },
+    session: {
+      context: async () => messages,
+      hook: async (name, callback) => {
+        registered.session[name] = callback
+        return { dispose: async () => {} }
+      },
+    },
     event: {
       subscribe: ({ signal } = {}) => {
         registered.subscriptions += 1
@@ -83,6 +92,7 @@ test("each plugin registers exactly its V2 hooks, and none with OPENCODE_HOOKS_E
     const { ctx, registered } = fakeContext()
     const cleanup = await (await import(`../${name}.js`)).default.setup(ctx)
     expect(Object.keys(registered.tool)).toEqual(want.tool ?? [])
+    expect(Object.keys(registered.session)).toEqual(want.session ?? [])
     expect(registered.subscriptions).toBe(want.subscriptions ?? 0)
     if (want.subscriptions) {
       expect(typeof cleanup).toBe("function")
@@ -93,7 +103,7 @@ test("each plugin registers exactly its V2 hooks, and none with OPENCODE_HOOKS_E
   for (const name of PLUGINS) {
     const { ctx, registered } = fakeContext()
     expect(await (await import(`../${name}.js`)).default.setup(ctx)).toBeUndefined()
-    expect(registered).toEqual({ tool: {}, subscriptions: 0 })
+    expect(registered).toEqual({ tool: {}, session: {}, subscriptions: 0 })
   }
 })
 

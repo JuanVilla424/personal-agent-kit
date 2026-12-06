@@ -225,6 +225,19 @@ def image_tag() -> str:
     return f"pak-worker:{claude_code_version()}-{digest}"
 
 
+def host_login(env=None) -> Path | None:
+    """This machine's Claude Code login, for a container with no key or token of its own: the
+    user is already signed in here, so the task runs on that subscription. Mounted read-only;
+    None when an explicit credential is set or nobody is logged in."""
+    env = os.environ if env is None else env
+    if any(env.get(key) for key in CREDENTIALS):
+        return None
+    if not env.get("HOME"):
+        return None
+    path = Path(env["HOME"]) / ".claude" / ".credentials.json"
+    return path if path.is_file() else None
+
+
 def container_problem(env=None) -> str:
     """Why a task cannot run in its container here, or "" when it can."""
     env = os.environ if env is None else env
@@ -239,10 +252,10 @@ def container_problem(env=None) -> str:
         answers = False
     if not answers:
         return "Docker does not answer (docker info): start it and run the task again"
-    if not any(env.get(key) for key in CREDENTIALS):
+    if not any(env.get(key) for key in CREDENTIALS) and host_login(env) is None:
         return (
-            "the container needs ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN from "
-            "`claude setup-token`: your login on this machine does not reach it"
+            "the container needs ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN from "
+            "`claude setup-token`, or a Claude Code login on this machine (`claude`, /login)"
         )
     try:
         egress.allowlist(env)
@@ -333,6 +346,9 @@ def container_command(
         (container.sockets, SOCKETS, ""),
     ]
     mounts += [(REPO_ROOT / part, f"{KIT}/{part}", ",readonly") for part in KIT_PARTS]
+    login = host_login(env)
+    if login is not None:
+        mounts.append((login, f"{HOME}/.claude/.credentials.json", ",readonly"))
     for source, target, mode in mounts:
         argv += ["--mount", f"type=bind,source={source},target={target}{mode}"]
     for key, value in CONTAINER_ENV.items():

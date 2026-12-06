@@ -22,11 +22,12 @@ sessions|show|list|cancel|reap`. It hands a bounded task to a persona (`delegate
 Every command runs from the repo root as `pak a2a …` (or `python local/scripts/a2a/a2a.py …`).
 Choose by **who must receive it**:
 
-| You want to…                                              | Use                                 | Reaches                                             |
-| --------------------------------------------------------- | ----------------------------------- | --------------------------------------------------- |
-| Ask a persona for a bounded, read-only answer             | `pak a2a delegate <persona> "task"` | a one-shot OpenCode run answering as that persona   |
-| Tell the live OpenCode session something, or hand it work | `pak a2a send opencode "<message>"` | the human's running OpenCode session (server API)   |
-| Message a Claude Code session                             | `pak a2a send claude "<message>"`   | that session's next prompt, via the bus + the drain |
+| You want to…                                              | Use                                           | Reaches                                             |
+| --------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------- |
+| Ask a persona for a bounded, read-only answer             | `pak a2a delegate <persona> "task"`           | a one-shot OpenCode run answering as that persona   |
+| Tell the live OpenCode session something, or hand it work | `pak a2a send opencode "<message>"`           | the human's running OpenCode session (server API)   |
+| Message a Claude Code session                             | `pak a2a send claude "<message>"`             | that session's next prompt, via the bus + the drain |
+| Leave a message for another machine (a peer)              | `pak a2a send peer "<message>" --peer <name>` | the peer, at its next `pull` (peer bridge, below)   |
 
 - `--trust INTERNAL|USER` tags the origin. With USER, the orchestrator's trust policy applies by
   persona: raven → findings advisory-only · iris → reject · elena → forced Deny.
@@ -36,6 +37,63 @@ Choose by **who must receive it**:
   `pak a2a reap --stale-h 48` closes pendings and queued messages that nobody ever drained.
 - Errors: unknown persona → check `configs/agent-cards.json` · server unreachable →
   `pak a2a sessions` · message over 8 KiB → split it · hop ≥ 3 → the chain stops by design.
+
+### Waking an idle Claude session — `watch`
+
+A hook only runs when something happens inside the session, so a session waiting for the human
+would read a message only at its next prompt. **Opt-in**: a session started with
+`PAK_A2A_WATCH=1` in its environment (a human's interactive session) is told at SessionStart, by
+`local/hooks/a2a_inbox.py`, its id and to arm ONE persistent `Monitor` with
+`pak a2a watch <session_id>` (`local/scripts/a2a/a2a_watch.py`). It is the only background task
+this kit allows. The watcher prints one FIXED line per message queued for that session. The line
+carries no text, sender or cid. That line wakes the model, which runs a tool. The drain then
+delivers the envelope right after, because with `PAK_A2A_WATCH=1` it also runs on `PostToolUse`.
+Each round the watcher refreshes `temp/a2a-watch-<sid>.json`. That heartbeat is what makes a
+session reachable from a peer. Without the variable (the default: an unattended bot, a scripted or
+one-shot run) nothing changes: no instruction, no mid-turn drain, no heartbeat, no peer delivery.
+
+### Between machines — the peer bridge
+
+Two machines with the kit talk through `local/scripts/a2a/peer_bridge.py`. The machine that is
+always on is the **mailbox**. The other one, the **peer** (a laptop, a box behind NAT), is the only
+side that opens a connection: SSH, with a key that `authorized_keys` pins to one command.
+
+```
+restrict,command="<kit>/.venv/bin/python3 <kit>/local/scripts/a2a/a2a.py bridge-serve --peer <name>" ssh-ed25519 AAAA… a2a-<name>
+```
+
+- `restrict` = no shell, no forwarding, no PTY. A stolen key can only use the four operations.
+- Without a dedicated key, a peer can log in with an ordinary key and run the command itself:
+  `… a2a.py bridge-serve --peer <name> --op <operation>`. The bridge applies the same checks.
+  Under a forced command `SSH_ORIGINAL_COMMAND` always wins over `--op`. In this mode the name
+  is the one the peer declares, and the key keeps the shell it already had.
+- The peer's **name comes from that line**, never from the request: a key speaks as one peer.
+- The peer sends the operation as its ssh command (sshd puts it in `SSH_ORIGINAL_COMMAND`) and
+  the request as JSON on stdin (≤ 16 KiB). Nothing from the request reaches a shell.
+
+| Operation  | Request (stdin)                        | Does                                                                                  |
+| ---------- | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `sessions` | `{}`                                   | ONLY the sessions with a fresh `a2a-watch` heartbeat: `id`, `last_active`             |
+| `deliver`  | `{"session", "text", "from"?, "cid"?}` | queues on the bus for THAT session, after the injection scan and the auto-guard       |
+| `pull`     | `{"after"?}`                           | the messages left here for this peer (`a2a_outbox.jsonl`), oldest first, at most 50   |
+| `ack`      | `{"cids": [...]}`                      | records those as delivered over there (`delivered` in the registry, this peer's only) |
+
+- The way back: `pak a2a send peer "<message>" --peer <name> [--session <sid over there>]` writes
+  the outbox behind the same size limit and auto-guard as every send. It warns when the peer never
+  pulled, or stopped pulling more than 24h ago.
+- `deliver` never falls back to "the newest session", and it refuses a session without a fresh
+  watcher heartbeat. A mailbox runs unattended bots and one-shot runs: a peer must never put text
+  in front of them. Ask `sessions` and pick one of those it lists.
+- The WHOLE message goes through `local/scripts/notify/security/injection_guard.py` before the
+  auto-guard. The auto-guard judges the action and at most 500 characters of the intent, which is
+  not enough for remote content. Any verdict other than `allow` (a `warn` too) is refused and
+  recorded, and if the scanner cannot load nothing is delivered (fail closed).
+- Content from another machine is an external source. It is always tagged `[USER INPUT]`, and
+  whatever trust the peer declares is ignored.
+- The emitter shown in the envelope is `peer:<name>/<from>`. `from` is reduced to a safe token,
+  so a forged header cannot be injected.
+- The registry of each machine records its half: the mailbox records `peer` and `peer_cid` on
+  `deliver`. The peer records its own cid, so one message can be followed end to end.
 
 ---
 

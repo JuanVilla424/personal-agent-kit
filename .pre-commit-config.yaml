@@ -1,8 +1,10 @@
 ---
 # .pre-commit-config.yaml
 
+# local/brain-ui/vendor: third-party files kept byte for byte as published (three.js r128 is
+# 590 KB, over the added-file limit, and the whitespace fixers would change its bytes)
 exclude: >-
-  ^(node_modules|logs|\.venv|venv|bmad-src|bmad-custom-src|\.bmad|\.claude|temp)/
+  ^(node_modules|logs|\.venv|venv|bmad-src|bmad-custom-src|\.bmad|\.claude|temp|local/brain-ui/vendor)/
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -43,6 +45,13 @@ repos:
 
   - repo: local
     hooks:
+      - id: check-references
+        name: check-references
+        entry: python3 bin/check_references.py --quiet
+        always_run: true
+        pass_filenames: false
+        language: system
+
       - id: yaml-format
         name: yaml-format
         entry: python scripts/format_yaml/main.py

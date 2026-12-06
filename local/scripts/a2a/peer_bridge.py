@@ -254,9 +254,7 @@ def send_peer(
     sys.path.insert(0, str(REPO_ROOT / "bin"))
     from auto_guard import guard  # pylint: disable=import-outside-toplevel
 
-    verdict = guard(
-        user_intent=message, action_text=f"a2a send peer {peer}", emitter=emitter, persist=True
-    )
+    verdict = guard(user_intent=message, action_text=f"a2a send peer {peer}", emitter=emitter)
     if verdict.action != "allow":
         rec.update(
             {"status": "blocked", "guard": {"action": verdict.action, "rule": verdict.rule_id}}

@@ -649,7 +649,6 @@ def _send_claude(
         user_intent=message,
         action_text=f"a2a send claude {live['id']}",
         emitter=emitter,
-        persist=True,
     )
     if guard_result.action != "allow":
         rec.update(

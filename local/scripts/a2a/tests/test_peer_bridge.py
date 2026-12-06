@@ -15,7 +15,13 @@ sys.path.insert(0, str(REPO / "bin"))
 
 import a2a  # noqa: E402
 import peer_bridge as pb  # noqa: E402
+import inspect  # noqa: E402
+
+import auto_guard  # noqa: E402
 from auto_guard import GuardResult  # noqa: E402
+
+# taken at import, before any fixture replaces auto_guard.guard with a stub
+REAL_GUARD_SIGNATURE = inspect.signature(auto_guard.guard)
 
 SID = "2ba2c3d2-84a8-443e-838d-1a454768dae7"
 
@@ -275,6 +281,23 @@ def test_send_peer_warns_when_the_peer_stopped_pulling(box):
     assert "30h ago" in pb.send_peer("cloud-agent", "hola", emitter="kai")["warning"]
     pb.PEERS_STATE.write_text("[]")
     assert "never pulled" in pb.send_peer("cloud-agent", "hola", emitter="kai")["warning"]
+
+
+def test_the_guard_is_called_with_its_real_signature(box, monkeypatch):
+    """The stubs above take **kwargs, so they hid a call the real guard rejects (TypeError on
+    the VPS, 2026-12-06): this stub binds every call to auto_guard.guard's real signature."""
+
+    def strict(*args, **kwargs):
+        REAL_GUARD_SIGNATURE.bind(*args, **kwargs)  # TypeError on what guard() does not take
+        return GuardResult(action="allow")
+
+    monkeypatch.setattr("auto_guard.guard", strict)
+    _cursor(box, SID)
+    _heartbeat(box, SID)
+    out, code = pb.serve("cloud-agent", "deliver", json.dumps({"session": SID, "text": "hola"}))
+    assert code == 0 and out["ok"] is True
+    assert pb.send_peer("cloud-agent", "hola", emitter="kai")["ok"] is True
+    assert a2a.send("claude", "hola", session=SID)["ok"] is True
 
 
 # ── serve: the forced command's door ───────────────────────────────────────────

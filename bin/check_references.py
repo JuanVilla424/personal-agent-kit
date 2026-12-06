@@ -11,7 +11,8 @@ Sources checked:
 
 A token counts as a repo reference only when its FIRST segment is an existing top-level entry of
 the repo (protocols/, bin/, configs/...). Words that do not map to the tree are ignored, and so are
-placeholders ({...}), globs (*), URLs, ~/... and absolute paths. A missing optional source is
+placeholders ({...}), globs (*), URLs, ~/... and absolute paths, and so are the files of a
+submodule (another repository, empty until it is checked out). A missing optional source is
 skipped; a missing required one is a problem of its own.
 
 Usage: python3 bin/check_references.py [--root REPO_ROOT] [--quiet]
@@ -50,13 +51,26 @@ def refs_from_text(text):
         yield tok
 
 
+def submodule_paths(root):
+    """The paths .gitmodules declares: their files belong to another repository, and a checkout
+    without `git submodule update` (CI, a fresh clone) leaves them empty."""
+    gitmodules = root / ".gitmodules"
+    if not gitmodules.is_file():
+        return []
+    found = re.findall(r"^\s*path\s*=\s*(\S+)", gitmodules.read_text(encoding="utf-8"), re.M)
+    return [p.rstrip("/") + "/" for p in found]
+
+
 def check(root):
     """Dangling references under root, as 'source → token' lines."""
     tops = {p.name for p in root.iterdir()}
+    submodules = submodule_paths(root)
     problems = []
 
     def verify(tok, origin):
         if tok.split("/")[0] not in tops:  # a word in prose, not a repo path
+            return
+        if tok.startswith(tuple(submodules)):  # another repository's file
             return
         if not (root / tok).exists():
             problems.append(f"{origin} → '{tok}' does not exist")

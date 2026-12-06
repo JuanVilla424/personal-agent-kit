@@ -80,6 +80,15 @@ def test_opencode_instructions_and_mcp_commands_are_checked(repo):
     ]
 
 
+def test_a_file_inside_a_submodule_that_is_not_checked_out_is_not_dangling(repo):
+    (repo / "helpers" / "ai18n").mkdir(parents=True)  # declared, never checked out
+    (repo / ".gitmodules").write_text(
+        '[submodule "helpers/ai18n"]\n\tpath = helpers/ai18n\n\turl = https://x.io/ai18n.git\n'
+    )
+    (repo / "AGENTS.md").write_text("Run helpers/ai18n/src/ai18n.py, never helpers/gone.py.\n")
+    assert check_references.check(repo) == ["AGENTS.md → 'helpers/gone.py' does not exist"]
+
+
 def test_the_real_repo_has_no_dangling_reference():
     assert check_references.check(SCRIPT.parents[1]) == []
 

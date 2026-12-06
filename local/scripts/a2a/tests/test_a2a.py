@@ -1,5 +1,6 @@
 """local/scripts/a2a/a2a.py — delegate, send, registry and verdict machinery, all hermetic."""
 
+import inspect
 import json
 import subprocess
 import sys
@@ -13,7 +14,11 @@ sys.path.insert(0, str(REPO / "local" / "scripts" / "a2a"))
 sys.path.insert(0, str(REPO / "bin"))
 
 import a2a  # noqa: E402
+import auto_guard  # noqa: E402
 from auto_guard import GuardResult  # noqa: E402
+
+# taken at import, before any test replaces auto_guard.guard with a stub
+REAL_GUARD_SIGNATURE = inspect.signature(auto_guard.guard)
 
 CARDS = {
     "agents": {
@@ -142,6 +147,19 @@ def test_delegate_answers_with_the_extracted_verdict(env, monkeypatch, tmp_path)
     assert rec["returncode"] == 0
     assert Path(rec["run_log"]).exists()
     assert a2a.registry_rows(env)[-1]["status"] == "answered"
+
+
+def test_delegate_calls_the_guard_with_its_real_signature(env, monkeypatch):
+    """The **kwargs stubs hid a `persist=` the real guard rejects with a TypeError."""
+
+    def strict(*args, **kwargs):
+        REAL_GUARD_SIGNATURE.bind(*args, **kwargs)
+        return GuardResult(action="block", rule_id="rm_any")
+
+    monkeypatch.setattr(a2a, "load_cards", lambda: CARDS)
+    monkeypatch.setattr("auto_guard.guard", strict)
+    rec = a2a.delegate("raven", "security review", "review it", registry=env)
+    assert rec["guard"]["rule"] == "rm_any"
 
 
 def test_delegate_turns_a_dead_run_into_an_error(env, monkeypatch):

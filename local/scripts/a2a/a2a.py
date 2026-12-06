@@ -267,9 +267,7 @@ def delegate(
     sys.path.insert(0, str(REPO_ROOT / "bin"))
     from auto_guard import guard
 
-    guard_result = guard(
-        user_intent=context, action_text=task, emitter=f"a2a:{target}", persist=True
-    )
+    guard_result = guard(user_intent=context, action_text=task, emitter=f"a2a:{target}")
     if guard_result.action != "allow":
         rec.update(
             {

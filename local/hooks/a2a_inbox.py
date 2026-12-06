@@ -3,15 +3,16 @@
 
 SessionStart    → opens/refreshes this session's workspace cursor (temp/a2a-workspace-<sid>.json):
                   the ONLY local record of live Claude sessions — `a2a.py sessions --engine claude`
-                  reads these files' mtimes, never any agents feature of the harness. It also
-                  tells the session how to arm its watcher (`a2a.py watch <sid>` with Monitor),
-                  unless PAK_A2A_WATCH=0.
+                  reads these files' mtimes, never any agents feature of the harness. With
+                  PAK_A2A_WATCH=1 (opt-in) it also tells the session how to arm its watcher
+                  (`a2a.py watch <sid>` with Monitor).
 UserPromptSubmit → refreshes the cursor and delivers every queued kind="a2a" event addressed to
                   claude:<session-id> that this session has not delivered yet: the standard
                   envelope goes to stdout (on exit 0 the prompt's context picks it up) and each
                   delivery is acked in the registry (a2a.py list can tell delivered from queued).
-PostToolUse     → the same drain after every tool, delivered as additionalContext: the watcher's
-                  notice makes the session run a tool, and the message arrives right after it.
+PostToolUse     → with PAK_A2A_WATCH=1 only, the same drain after every tool, delivered as
+                  additionalContext: the watcher's notice makes the session run a tool, and the
+                  message arrives right after it.
 
 RULES:
   - It NEVER blocks: always exit 0, everything best-effort (communication, not control).
@@ -149,11 +150,16 @@ def drain(
 SID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")  # the same rule as a2a_watch.py
 
 
+def watch_enabled() -> bool:
+    return os.getenv("PAK_A2A_WATCH", "0") == "1"
+
+
 def watch_instruction(sid: str) -> str:
     """At SessionStart: the session's id and how to arm its watcher (a2a_watch.py), so a
     message from another session or a peer machine wakes it even while it waits for the
-    human. PAK_A2A_WATCH=0 (one-shot and scripted runs) keeps it out."""
-    if os.getenv("PAK_A2A_WATCH", "1") == "0" or not SID_RE.match(sid):
+    human. Opt-in: only a session started with PAK_A2A_WATCH=1 (a human's interactive one) is
+    told; an unattended bot or a scripted run never arms it, so no peer can reach it."""
+    if not watch_enabled() or not SID_RE.match(sid):
         return ""
     venv = REPO_ROOT / ".venv" / "bin" / "python3"
     python = str(venv) if venv.exists() else "python3"
@@ -182,6 +188,8 @@ def main() -> None:
         if note:
             print(note)
         return
+    if event == "PostToolUse" and not watch_enabled():
+        return  # the mid-turn drain is part of the opt-in: unattended runs only drain on prompts
     text = drain(sid)
     if not text:
         return

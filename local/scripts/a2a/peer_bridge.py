@@ -97,16 +97,31 @@ def _mark_pulled(peer: str) -> None:
 # ── operations ─────────────────────────────────────────────────────────────────
 
 
+def _watching(sid: str) -> bool:
+    """A fresh a2a-watch heartbeat: the session opted in (PAK_A2A_WATCH=1) and armed its
+    watcher. Sessions that never did (an unattended bot, a scripted run) are not reachable."""
+    try:
+        beat = (CURSORS_DIR / f"a2a-watch-{sid}.json").stat().st_mtime
+    except OSError:
+        return False
+    return time.time() - beat <= WATCH_FRESH_S
+
+
+def _scan_verdict(text: str) -> str:
+    """The injection scanner's verdict on the WHOLE message (the auto-guard judges the action
+    and at most the first 500 characters of the intent: not enough for remote content)."""
+    sys.path.insert(0, str(REPO_ROOT / "local" / "scripts" / "notify"))
+    from security.injection_guard import scan  # pylint: disable=import-outside-toplevel
+
+    return scan(text, source="a2a_peer").verdict.value
+
+
 def sessions() -> dict:
-    now = time.time()
-    rows = []
-    for s in a2a.claude_sessions(CURSORS_DIR)[:SESSIONS_MAX]:
-        beat = CURSORS_DIR / f"a2a-watch-{s['id']}.json"
-        try:
-            watching = now - beat.stat().st_mtime <= WATCH_FRESH_S
-        except OSError:
-            watching = False
-        rows.append({"id": s["id"], "last_active": s["last_active"], "watching": watching})
+    rows = [
+        {"id": s["id"], "last_active": s["last_active"], "watching": True}
+        for s in a2a.claude_sessions(CURSORS_DIR)
+        if _watching(s["id"])
+    ][:SESSIONS_MAX]
     return {"ok": True, "sessions": rows}
 
 
@@ -124,13 +139,42 @@ def deliver(peer: str, req: dict) -> dict:
     peer_cid = str(req.get("cid") or "")
     if peer_cid and not a2a.CID_RE.match(peer_cid):
         return {"ok": False, "error": "invalid cid: it must match [a-zA-Z0-9-]{4,32}"}
+    if not _watching(session):
+        return {
+            "ok": False,
+            "error": f"session {session} has no fresh watcher: only sessions that opted in "
+            "(PAK_A2A_WATCH=1) and armed `a2a.py watch` take messages from a peer",
+        }
     sender = str(req.get("from") or "")
     sender = sender if FROM_RE.match(sender) else "agent"
+    emitter = f"peer:{peer}/{sender}"
+    try:
+        verdict = _scan_verdict(text)
+    except Exception as e:  # noqa: BLE001 — no scanner, no delivery: fail closed
+        return {"ok": False, "error": f"the injection scanner is unavailable: {e}"}
+    if verdict == "block":
+        rec = {
+            "ts": time.time(),
+            "correlation_id": f"a2a-{uuid.uuid4().hex[:8]}",
+            "emitter": emitter,
+            "receiver": f"claude:{session}",
+            "intent": "message",
+            "trust": "[USER INPUT]",
+            "task": text[:200],
+            "status": "blocked",
+            "guard": {"action": "block", "rule": "injection_guard"},
+            "peer": peer,
+            "peer_cid": peer_cid,
+        }
+        _append(REGISTRY, rec)
+        return {**rec, "ok": False}
+    # Content from another machine is an external source: always [USER INPUT], whatever the
+    # peer declares (the receiver's trust policy applies on its side).
     return a2a._send_claude(  # pylint: disable=protected-access
         text,
         session,
-        f"peer:{peer}/{sender}",
-        "USER" if _trust_tag(req.get("trust")) == "[USER INPUT]" else "INTERNAL",
+        emitter,
+        "USER",
         registry=REGISTRY,
         extra={"peer": peer, "peer_cid": peer_cid},
     )

@@ -130,7 +130,7 @@ LONG_SID = "2ba2c3d2-84a8-443e-838d-1a454768dae7"
 
 
 def test_session_start_tells_the_session_how_to_arm_its_watcher(wiring, monkeypatch, capsys):
-    monkeypatch.delenv("PAK_A2A_WATCH", raising=False)
+    monkeypatch.setenv("PAK_A2A_WATCH", "1")
     monkeypatch.setattr(
         sys, "stdin", _stdin({"session_id": LONG_SID, "hook_event_name": "SessionStart"})
     )
@@ -139,8 +139,12 @@ def test_session_start_tells_the_session_how_to_arm_its_watcher(wiring, monkeypa
     assert LONG_SID in out and "a2a.py watch" in out and "Monitor" in out
 
 
-def test_session_start_stays_quiet_when_the_watcher_is_switched_off(wiring, monkeypatch, capsys):
-    monkeypatch.setenv("PAK_A2A_WATCH", "0")
+@pytest.mark.parametrize("value", [None, "0", "yes"])
+def test_session_start_stays_quiet_unless_the_session_opted_in(wiring, monkeypatch, capsys, value):
+    if value is None:
+        monkeypatch.delenv("PAK_A2A_WATCH", raising=False)  # the default: opted out
+    else:
+        monkeypatch.setenv("PAK_A2A_WATCH", value)
     monkeypatch.setattr(
         sys, "stdin", _stdin({"session_id": LONG_SID, "hook_event_name": "SessionStart"})
     )
@@ -149,7 +153,18 @@ def test_session_start_stays_quiet_when_the_watcher_is_switched_off(wiring, monk
     assert inbox.cursor_path(LONG_SID, wiring["cursors"]).exists()
 
 
+def test_post_tool_use_does_not_drain_an_opted_out_session(wiring, monkeypatch, capsys):
+    monkeypatch.delenv("PAK_A2A_WATCH", raising=False)
+    _queue(wiring["bus"], LONG_SID, "a2a-m8", "2026-12-06T15:00:00.000Z", "mid-turn")
+    payload = {"session_id": LONG_SID, "hook_event_name": "PostToolUse"}
+    monkeypatch.setattr(sys, "stdin", _stdin(payload))
+    inbox.main()
+    assert capsys.readouterr().out == ""
+    assert "mid-turn" in inbox.drain(LONG_SID)  # still queued: the next prompt delivers it
+
+
 def test_post_tool_use_delivers_as_additional_context_exactly_once(wiring, monkeypatch, capsys):
+    monkeypatch.setenv("PAK_A2A_WATCH", "1")
     _queue(wiring["bus"], LONG_SID, "a2a-m9", "2026-12-06T15:00:00.000Z", "from the vps")
     payload = {"session_id": LONG_SID, "hook_event_name": "PostToolUse"}
     monkeypatch.setattr(sys, "stdin", _stdin(payload))

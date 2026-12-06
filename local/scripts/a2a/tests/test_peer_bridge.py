@@ -109,6 +109,16 @@ def test_deliver_scans_the_whole_message_and_blocks_injection(box):
     assert not a2a.BUS.exists()
 
 
+def test_deliver_refuses_a_warn_verdict_too(box, monkeypatch):
+    _cursor(box, SID)
+    _heartbeat(box, SID)
+    monkeypatch.setattr(pb, "_scan_verdict", lambda _text: "warn")
+    out, code = pb.serve("cloud-agent", "deliver", json.dumps({"session": SID, "text": "hola"}))
+    assert code == 1 and out["status"] == "blocked"
+    assert out["guard"]["rule"] == "injection_guard"
+    assert not a2a.BUS.exists()
+
+
 def test_deliver_fails_closed_when_the_scanner_cannot_load(box, monkeypatch):
     _cursor(box, SID)
     _heartbeat(box, SID)

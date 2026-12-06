@@ -152,7 +152,7 @@ def deliver(peer: str, req: dict) -> dict:
         verdict = _scan_verdict(text)
     except Exception as e:  # noqa: BLE001 — no scanner, no delivery: fail closed
         return {"ok": False, "error": f"the injection scanner is unavailable: {e}"}
-    if verdict == "block":
+    if verdict != "allow":  # remote content: a warn is not deliverable either
         rec = {
             "ts": time.time(),
             "correlation_id": f"a2a-{uuid.uuid4().hex[:8]}",

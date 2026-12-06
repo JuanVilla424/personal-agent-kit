@@ -82,8 +82,8 @@ restrict,command="<kit>/.venv/bin/python3 <kit>/local/scripts/a2a/a2a.py bridge-
   in front of them. Ask `sessions` and pick one of those it lists.
 - The WHOLE message goes through `local/scripts/notify/security/injection_guard.py` before the
   auto-guard. The auto-guard judges the action and at most 500 characters of the intent, which is
-  not enough for remote content. A `block` verdict is refused and recorded, and if the scanner
-  cannot load nothing is delivered (fail closed).
+  not enough for remote content. Any verdict other than `allow` (a `warn` too) is refused and
+  recorded, and if the scanner cannot load nothing is delivered (fail closed).
 - Content from another machine is an external source. It is always tagged `[USER INPUT]`, and
   whatever trust the peer declares is ignored.
 - The emitter shown in the envelope is `peer:<name>/<from>`. `from` is reduced to a safe token,
